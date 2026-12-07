@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CyberWatch AI</title>
+  <style>
+    /* ── Reset & tokens ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg0:        #0d0f14;
+      --bg1:        #13161e;
+      --bg2:        #1a1e2a;
+      --bg3:        #222736;
+      --border:     #2a2f40;
+      --text:       #cdd6f4;
+      --muted:      #6c7086;
+      --accent:     #89b4fa;
+      --green:      #a6e3a1;
+      --yellow:     #f9e2af;
+      --orange:     #fab387;
+      --red:        #f38ba8;
+      --purple:     #cba6f7;
+      --teal:       #94e2d5;
+      --font:       'Segoe UI', system-ui, -apple-system, sans-serif;
+      --mono:       'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+      --radius:     6px;
+      --shadow:     0 2px 12px rgba(0,0,0,.45);
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg0);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 13px;
+      line-height: 1.5;
+      overflow: hidden;
+    }
+
+    /* ── Layout ─────────────────────────────────────────────────── */
+    .app {
+      display: grid;
+      grid-template-rows: 48px 1fr;
+      grid-template-columns: 260px 1fr 360px;
+      grid-template-areas:
+        "topbar topbar topbar"
+        "sidebar monitor chat";
+      height: 100vh;
+    }
+
+    /* ── Topbar ─────────────────────────────────────────────────── */
+    .topbar {
+      grid-area: topbar;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 0 18px;
+      background: var(--bg1);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+    }
+    .topbar-logo {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 15px; font-weight: 700; color: var(--accent);
+      letter-spacing: .4px;
+    }
+    .topbar-logo svg { width: 22px; height: 22px; }
+    .topbar-spacer { flex: 1; }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; }
+      50%     { opacity: .4; }
+    }
+    .status-label { color: var(--muted); font-size: 11px; }
+    .topbar-metrics {
+      display: flex; gap: 20px; align-items: center;
+    }
+    .metric-chip {
+      display: flex; flex-direction: column; align-items: flex-end;
+    }
+    .metric-chip .label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .metric-chip .value { font-size: 13px; font-weight: 600; font-family: var(--mono); }
+
+    /* ── Sidebar ─────────────────────────────────────────────────── */
+    .sidebar {
+      grid-area: sidebar;
+      background: var(--bg1);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      overflow: hidden;
+    }
+    .sidebar-section { padding: 12px 14px 6px; }
+    .sidebar-title {
+      font-size: 10px; text-transform: uppercase;
+      letter-spacing: .8px; color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .alert-feed {
+      flex: 1; overflow-y: auto; padding: 0 8px 8px;
+    }
+    .alert-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      cursor: pointer;
+      transition: border-color .15s;
+    }
+    .alert-card:hover { border-color: var(--accent); }
+    .alert-card .ac-header {
+      display: flex; align-items: center; gap: 6px;
+      margin-bottom: 3px;
+    }
+    .badge {
+      font-size: 9px; font-weight: 700; padding: 1px 5px;
+      border-radius: 3px; text-transform: uppercase; letter-spacing: .3px;
+    }
+    .badge-CRITICAL { background: var(--red);    color: #1e0010; }
+    .badge-HIGH     { background: var(--orange); color: #1e0a00; }
+    .badge-MEDIUM   { background: var(--yellow); color: #1e1000; }
+    .badge-LOW      { background: var(--teal);   color: #001a17; }
+
+    .ac-name { font-family: var(--mono); font-size: 11px; color: var(--text); font-weight: 600; }
+    .ac-pid  { font-size: 10px; color: var(--muted); }
+    .ac-reason { font-size: 11px; color: var(--muted); }
+    .no-alerts {
+      text-align: center; color: var(--green);
+      padding: 24px 8px; font-size: 12px;
+    }
+    .no-alerts svg { display: block; margin: 0 auto 8px; opacity: .7; }
+
+    /* ── Process Monitor ─────────────────────────────────────────── */
+    .monitor {
+      grid-area: monitor;
+      display: flex; flex-direction: column;
+      background: var(--bg0);
+      overflow: hidden;
+    }
+    .monitor-header {
+      padding: 10px 16px;
+      background: var(--bg1);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .monitor-header h2 { font-size: 13px; font-weight: 600; }
+    .search-box {
+      margin-left: auto;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 4px 10px;
+      color: var(--text);
+      font-size: 12px;
+      width: 200px;
+      outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+    .search-box::placeholder { color: var(--muted); }
+
+    .table-wrap { flex: 1; overflow: auto; }
+    table {
+      width: 100%; border-collapse: collapse;
+      font-size: 11.5px; font-family: var(--mono);
+    }
+    thead th {
+      position: sticky; top: 0;
+      background: var(--bg2);
+      color: var(--muted);
+      text-align: left;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .4px;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+    }
+    thead th:hover { color: var(--text); }
+    thead th .sort-icon { opacity: .3; margin-left: 3px; }
+    thead th.sorted .sort-icon { opacity: 1; color: var(--accent); }
+
+    tbody tr {
+      border-bottom: 1px solid #1c2030;
+      transition: background .1s;
+    }
+    tbody tr:hover { background: var(--bg2); }
+    tbody tr.flagged { background: rgba(243,139,168,.06); }
+    tbody tr.flagged:hover { background: rgba(243,139,168,.12); }
+
+    td { padding: 5px 10px; color: var(--text); vertical-align: middle; white-space: nowrap; }
+    td.pid    { color: var(--muted); width: 60px; }
+    td.name   { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+    td.cpu, td.mem { text-align: right; width: 70px; }
+    td.user   { color: var(--muted); max-width: 100px; overflow: hidden; text-overflow: ellipsis; }
+    td.status { width: 80px; }
+    td.flag   { width: 26px; text-align: center; }
+
+    .bar-wrap { width: 60px; height: 6px; background: var(--bg3); border-radius: 3px; display: inline-block; vertical-align: middle; margin-left: 4px; }
+    .bar { height: 100%; border-radius: 3px; transition: width .4s; }
+    .bar-cpu { background: var(--accent); }
+    .bar-mem { background: var(--purple); }
+
+    .flag-icon { font-size: 13px; }
+
+    .refresh-badge {
+      font-size: 10px; color: var(--muted);
+      background: var(--bg2); padding: 2px 7px; border-radius: 10px;
+    }
+
+    /* ── Chat ────────────────────────────────────────────────────── */
+    .chat-panel {
+      grid-area: chat;
+      display: flex; flex-direction: column;
+      background: var(--bg1);
+      border-left: 1px solid var(--border);
+    }
+    .chat-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .chat-header h2 { font-size: 13px; font-weight: 600; }
+    .chat-header .badge-ai {
+      font-size: 9px; background: var(--purple); color: #1a0030;
+      padding: 2px 6px; border-radius: 3px; font-weight: 700;
+    }
+    .btn-clear {
+      margin-left: auto;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: var(--radius);
+      padding: 3px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .btn-clear:hover { border-color: var(--orange); color: var(--orange); }
+
+    .chat-messages {
+      flex: 1; overflow-y: auto;
+      padding: 12px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .msg {
+      max-width: 92%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      line-height: 1.55;
+      font-size: 12.5px;
+      word-break: break-word;
+    }
+    .msg-user {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #0a0f1e;
+      border-bottom-right-radius: 2px;
+    }
+    .msg-ai {
+      align-self: flex-start;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-bottom-left-radius: 2px;
+    }
+    .msg-ai pre { 
+      background: var(--bg0); 
+      padding: 8px 10px; 
+      border-radius: 4px; 
+      overflow-x: auto; 
+      font-size: 11px;
+      margin: 6px 0;
+    }
+    .msg-ai code { 
+      background: var(--bg0); 
+      padding: 1px 4px; 
+      border-radius: 3px; 
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .msg-ai strong { color: var(--accent); }
+    .msg-ai h1, .msg-ai h2, .msg-ai h3 { color: var(--accent); margin: 6px 0 3px; }
+    .msg-ai ul, .msg-ai ol { padding-left: 16px; }
+    .msg-ai li { margin-bottom: 2px; }
+    .msg-ai a { color: var(--teal); }
+    .msg-thinking {
+      align-self: flex-start;
+      color: var(--muted);
+      font-size: 11px;
+      padding: 6px 10px;
+      font-style: italic;
+    }
+    .msg-thinking::after {
+      content: '▋';
+      animation: blink .7s step-end infinite;
+    }
+    @keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0; } }
+
+    .chat-input-row {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      display: flex; gap: 8px; align-items: flex-end;
+    }
+    textarea#chat-input {
+      flex: 1;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 12.5px;
+      padding: 7px 10px;
+      resize: none;
+      outline: none;
+      min-height: 36px;
+      max-height: 120px;
+      line-height: 1.5;
+    }
+    textarea#chat-input:focus { border-color: var(--accent); }
+    textarea#chat-input::placeholder { color: var(--muted); }
+
+    .btn-send {
+      background: var(--accent);
+      border: none;
+      border-radius: var(--radius);
+      color: #0a0f1e;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 7px 14px;
+      cursor: pointer;
+      transition: opacity .15s;
+      white-space: nowrap;
+      height: 36px;
+    }
+    .btn-send:hover { opacity: .85; }
+    .btn-send:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* ── Scrollbars ──────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    /* ── Misc ────────────────────────────────────────────────────── */
+    .spinner {
+      display: inline-block; width: 12px; height: 12px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .context-toggle {
+      display: flex; align-items: center; gap: 5px;
+      font-size: 10.5px; color: var(--muted);
+      cursor: pointer; padding: 0 12px 6px;
+    }
+    .context-toggle input { accent-color: var(--accent); cursor: pointer; }
+
+    /* Suggested queries */
+    .suggestions {
+      padding: 0 12px 8px;
+      display: flex; flex-wrap: wrap; gap: 5px;
+    }
+    .suggestion-chip {
+      font-size: 10.5px; background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 12px; padding: 3px 9px;
+      cursor: pointer; color: var(--muted);
+      transition: all .15s;
+    }
+    .suggestion-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* welcome */
+    .welcome-msg {
+      align-self: center;
+      text-align: center;
+      color: var(--muted);
+      padding: 30px 16px;
+    }
+    .welcome-msg .icon { font-size: 32px; margin-bottom: 8px; }
+    .welcome-msg p { font-size: 12px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Topbar ── -->
+  <header class="topbar">
+    <div class="topbar-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      CyberWatch AI
+    </div>
+    <div class="topbar-metrics">
+      <div class="metric-chip">
+        <span class="label">CPU</span>
+        <span class="value" id="top-cpu">—</span>
+      </div>
+      <div class="metric-chip">
+        <span class="label">RAM</span>
+        <span class="value" id="top-ram">—</span>
+      </div>
+      <div class="metric-chip">
+        <span class="label">Processes</span>
+        <span class="value" id="top-procs">—</span>
+      </div>
+      <div class="metric-chip">
+        <span class="label">Alerts</span>
+        <span class="value" id="top-alerts" style="color:var(--red)">—</span>
+      </div>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="status-dot" id="conn-dot"></div>
+    <span class="status-label" id="conn-label">Connecting…</span>
+    <span class="refresh-badge" id="refresh-time">—</span>
+  </header>
+
+  <!-- ── Sidebar — Alert feed ── -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-title">⚠ Threat Alerts</div>
+    </div>
+    <div class="alert-feed" id="alert-feed">
+      <div class="no-alerts" id="no-alerts">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="M9 12l2 2 4-4" stroke-linecap="round"/>
+        </svg>
+        System looks clean
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── Process Monitor ── -->
+  <main class="monitor">
+    <div class="monitor-header">
+      <h2>Process Monitor</h2>
+      <div class="spinner" id="spinner"></div>
+      <input class="search-box" id="search" type="text" placeholder="Filter by name or PID…" autocomplete="off" />
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="col-flag" title="Threat flag">⚑</th>
+            <th data-col="pid">PID <span class="sort-icon">↕</span></th>
+            <th data-col="name" class="sorted">Name <span class="sort-icon">↑</span></th>
+            <th data-col="cpu_percent">CPU% <span class="sort-icon">↕</span></th>
+            <th data-col="memory_mb">MEM (MB) <span class="sort-icon">↕</span></th>
+            <th data-col="status">Status <span class="sort-icon">↕</span></th>
+            <th data-col="username">User <span class="sort-icon">↕</span></th>
+          </tr>
+        </thead>
+        <tbody id="proc-tbody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- ── AI Chat ── -->
+  <section class="chat-panel">
+    <div class="chat-header">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" stroke-linecap="round"/>
+        <circle cx="12" cy="17" r=".5" fill="var(--purple)"/>
+      </svg>
+      <h2>AI Assistant</h2>
+      <span class="badge-ai">CYBER AI</span>
+      <button class="btn-clear" onclick="clearChat()">Clear</button>
+    </div>
+
+    <div class="chat-messages" id="chat-messages">
+      <div class="welcome-msg" id="welcome">
+        <div class="icon">🛡️</div>
+        <p><strong>CyberWatch AI</strong> is ready.<br>
+        I can analyse running processes, flag threats,<br>
+        and assist with cybersecurity research.</p>
+      </div>
+    </div>
+
+    <div class="suggestions" id="suggestions">
+      <span class="suggestion-chip" onclick="sendSuggestion(this)">What suspicious processes are running?</span>
+      <span class="suggestion-chip" onclick="sendSuggestion(this)">Explain the current alerts</span>
+      <span class="suggestion-chip" onclick="sendSuggestion(this)">What is a LOLBin attack?</span>
+      <span class="suggestion-chip" onclick="sendSuggestion(this)">How does mimikatz work?</span>
+      <span class="suggestion-chip" onclick="sendSuggestion(this)">Show MITRE ATT&CK techniques for this</span>
+    </div>
+
+    <label class="context-toggle">
+      <input type="checkbox" id="ctx-toggle" checked />
+      Include live process context in every message
+    </label>
+
+    <div class="chat-input-row">
+      <textarea id="chat-input" rows="1" placeholder="Ask about threats, CVEs, malware, running processes…"></textarea>
+      <button class="btn-send" id="send-btn" onclick="sendMessage()">Send</button>
+    </div>
+  </section>
+
+</div>
+
+<script>
+/* ── Config ──────────────────────────────────────────────────────────────── */
+const API_BASE = window.location.origin;
+const WS_URL   = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/processes`;
+const SESSION  = 'cw-' + Math.random().toString(36).slice(2);
+
+/* ── State ───────────────────────────────────────────────────────────────── */
+let latestProcesses = [];
+let latestAlerts    = [];
+let sortCol         = 'cpu_percent';
+let sortAsc         = false;
+let filterText      = '';
+let wsRetries       = 0;
+
+/* ── WebSocket ───────────────────────────────────────────────────────────── */
+function connectWS() {
+  const ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    wsRetries = 0;
+    setConnStatus(true);
+  };
+
+  ws.onmessage = (ev) => {
+    const data = JSON.parse(ev.data);
+    latestProcesses = data.processes || [];
+    latestAlerts    = data.alerts    || [];
+    updateTopBar(data.summary || {});
+    renderAlerts(latestAlerts);
+    renderTable(latestProcesses, latestAlerts);
+    document.getElementById('refresh-time').textContent =
+      'Updated ' + new Date().toLocaleTimeString();
+    document.getElementById('spinner').style.display = 'none';
+  };
+
+  ws.onclose = () => {
+    setConnStatus(false);
+    const delay = Math.min(1000 * 2 ** wsRetries, 30000);
+    wsRetries++;
+    setTimeout(connectWS, delay);
+  };
+
+  ws.onerror = () => ws.close();
+}
+
+function setConnStatus(ok) {
+  const dot   = document.getElementById('conn-dot');
+  const label = document.getElementById('conn-label');
+  if (ok) {
+    dot.style.background    = 'var(--green)';
+    dot.style.boxShadow     = '0 0 6px var(--green)';
+    label.textContent       = 'Live';
+    label.style.color       = 'var(--green)';
+  } else {
+    dot.style.background    = 'var(--red)';
+    dot.style.boxShadow     = '0 0 6px var(--red)';
+    label.textContent       = 'Reconnecting…';
+    label.style.color       = 'var(--red)';
+  }
+}
+
+/* ── Top bar ─────────────────────────────────────────────────────────────── */
+function updateTopBar(s) {
+  document.getElementById('top-cpu').textContent   = (s.cpu_percent   ?? '—') + '%';
+  document.getElementById('top-ram').textContent   = s.memory_percent != null
+    ? s.memory_percent.toFixed(1) + '%' : '—';
+  document.getElementById('top-procs').textContent = s.process_count  ?? '—';
+  const al = document.getElementById('top-alerts');
+  al.textContent = latestAlerts.length;
+  al.style.color = latestAlerts.length > 0 ? 'var(--red)' : 'var(--green)';
+}
+
+/* ── Alerts sidebar ──────────────────────────────────────────────────────── */
+const SEVERITY_ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+
+function renderAlerts(alerts) {
+  const feed = document.getElementById('alert-feed');
+  const none = document.getElementById('no-alerts');
+
+  if (!alerts.length) {
+    feed.innerHTML = '';
+    feed.appendChild(none);
+    return;
+  }
+
+  const sorted = [...alerts].sort(
+    (a, b) => (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9)
+  );
+
+  feed.innerHTML = sorted.map(a => `
+    <div class="alert-card" onclick="askAboutAlert(${a.pid}, '${esc(a.name)}', '${esc(a.reason)}')">
+      <div class="ac-header">
+        <span class="badge badge-${a.severity}">${a.severity}</span>
+        <span class="ac-name">${esc(a.name)}</span>
+        <span class="ac-pid">PID ${a.pid}</span>
+      </div>
+      <div class="ac-reason">${esc(a.reason)}</div>
+    </div>
+  `).join('');
+}
+
+/* ── Process table ───────────────────────────────────────────────────────── */
+function renderTable(procs, alerts) {
+  const flaggedPids = new Set(alerts.map(a => a.pid));
+  const alertMap    = Object.fromEntries(alerts.map(a => [a.pid, a]));
+
+  let filtered = procs.filter(p => {
+    if (!filterText) return true;
+    const q = filterText.toLowerCase();
+    return p.name.toLowerCase().includes(q) || String(p.pid).includes(q);
+  });
+
+  filtered.sort((a, b) => {
+    let va = a[sortCol] ?? '', vb = b[sortCol] ?? '';
+    if (typeof va === 'string') va = va.toLowerCase();
+    if (typeof vb === 'string') vb = vb.toLowerCase();
+    if (va < vb) return sortAsc ? -1 :  1;
+    if (va > vb) return sortAsc ?  1 : -1;
+    return 0;
+  });
+
+  const maxCpu = Math.max(...filtered.map(p => p.cpu_percent), 1);
+  const maxMem = Math.max(...filtered.map(p => p.memory_mb),   1);
+
+  document.getElementById('proc-tbody').innerHTML = filtered.map(p => {
+    const flagged  = flaggedPids.has(p.pid);
+    const alert    = alertMap[p.pid];
+    const flagIcon = flagged
+      ? `<span class="flag-icon" style="color:var(--${severityColor(alert.severity)})" title="${esc(alert.reason)}">⚑</span>`
+      : '';
+    const cpuPct  = Math.min((p.cpu_percent / maxCpu) * 100, 100);
+    const memPct  = Math.min((p.memory_mb   / maxMem) * 100, 100);
+    const cpuCol  = p.cpu_percent > 80 ? 'var(--red)' : p.cpu_percent > 40 ? 'var(--orange)' : 'var(--accent)';
+
+    return `<tr class="${flagged ? 'flagged' : ''}">
+      <td class="flag">${flagIcon}</td>
+      <td class="pid">${p.pid}</td>
+      <td class="name" title="${esc(p.name)}">${esc(p.name)}</td>
+      <td class="cpu">
+        <span style="color:${cpuCol}">${p.cpu_percent.toFixed(1)}</span>
+        <span class="bar-wrap"><span class="bar bar-cpu" style="width:${cpuPct}%;background:${cpuCol}"></span></span>
+      </td>
+      <td class="mem">
+        ${p.memory_mb.toFixed(0)}
+        <span class="bar-wrap"><span class="bar bar-mem" style="width:${memPct}%"></span></span>
+      </td>
+      <td class="status"><span style="color:${statusColor(p.status)}">${esc(p.status)}</span></td>
+      <td class="user" title="${esc(p.username)}">${esc(p.username)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function severityColor(s) {
+  return { CRITICAL:'red', HIGH:'orange', MEDIUM:'yellow', LOW:'teal' }[s] || 'muted';
+}
+function statusColor(s) {
+  if (s === 'running')  return 'var(--green)';
+  if (s === 'sleeping') return 'var(--muted)';
+  if (s === 'zombie')   return 'var(--red)';
+  return 'var(--text)';
+}
+
+/* ── Sorting ─────────────────────────────────────────────────────────────── */
+document.querySelectorAll('thead th[data-col]').forEach(th => {
+  th.addEventListener('click', () => {
+    const col = th.dataset.col;
+    if (sortCol === col) {
+      sortAsc = !sortAsc;
+    } else {
+      sortCol = col;
+      sortAsc = col === 'name';
+    }
+    document.querySelectorAll('thead th').forEach(t => t.classList.remove('sorted'));
+    th.classList.add('sorted');
+    th.querySelector('.sort-icon').textContent = sortAsc ? '↑' : '↓';
+    renderTable(latestProcesses, latestAlerts);
+  });
+});
+
+/* ── Search ──────────────────────────────────────────────────────────────── */
+document.getElementById('search').addEventListener('input', e => {
+  filterText = e.target.value.trim();
+  renderTable(latestProcesses, latestAlerts);
+});
+
+/* ── Chat ────────────────────────────────────────────────────────────────── */
+async function sendMessage() {
+  const input = document.getElementById('chat-input');
+  const text  = input.value.trim();
+  if (!text) return;
+
+  input.value = '';
+  autoResize(input);
+
+  appendMsg('user', text);
+  hideWelcome();
+
+  const thinkEl = appendThinking();
+  document.getElementById('send-btn').disabled = true;
+  document.getElementById('suggestions').style.display = 'none';
+
+  try {
+    const res = await fetch(`${API_BASE}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_id:      SESSION,
+        message:         text,
+        include_context: document.getElementById('ctx-toggle').checked,
+      }),
+    });
+    thinkEl.remove();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    appendMsg('ai', data.reply);
+  } catch (err) {
+    thinkEl.remove();
+    appendMsg('ai', `⚠ Error: ${err.message}. Is the backend running?`);
+  } finally {
+    document.getElementById('send-btn').disabled = false;
+  }
+}
+
+function appendMsg(role, text) {
+  const div = document.createElement('div');
+  div.className = `msg msg-${role}`;
+  if (role === 'ai') {
+    div.innerHTML = markdownToHtml(text);
+  } else {
+    div.textContent = text;
+  }
+  document.getElementById('chat-messages').appendChild(div);
+  scrollChatBottom();
+  return div;
+}
+
+function appendThinking() {
+  const div = document.createElement('div');
+  div.className = 'msg-thinking';
+  div.textContent = 'Analysing';
+  document.getElementById('chat-messages').appendChild(div);
+  scrollChatBottom();
+  return div;
+}
+
+function scrollChatBottom() {
+  const el = document.getElementById('chat-messages');
+  el.scrollTop = el.scrollHeight;
+}
+
+function hideWelcome() {
+  const w = document.getElementById('welcome');
+  if (w) w.remove();
+}
+
+async function clearChat() {
+  await fetch(`${API_BASE}/api/chat/${SESSION}`, { method: 'DELETE' }).catch(() => {});
+  document.getElementById('chat-messages').innerHTML = '';
+  document.getElementById('suggestions').style.display = '';
+}
+
+function sendSuggestion(el) {
+  document.getElementById('chat-input').value = el.textContent;
+  sendMessage();
+}
+
+function askAboutAlert(pid, name, reason) {
+  document.getElementById('chat-input').value =
+    `Tell me about PID ${pid} (${name}) — "${reason}". Is it dangerous?`;
+  sendMessage();
+}
+
+/* ── Textarea auto-resize ─────────────────────────────────────────────────── */
+const chatInput = document.getElementById('chat-input');
+chatInput.addEventListener('input', () => autoResize(chatInput));
+chatInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+/* ── Minimal Markdown renderer ──────────────────────────────────────────── */
+function markdownToHtml(md) {
+  let html = esc(md);
+
+  // Code blocks
+  html = html.replace(/```[\w]*\n?([\s\S]*?)```/g, (_, c) =>
+    `<pre><code>${c.trim()}</code></pre>`);
+
+  // Inline code
+  html = html.replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`);
+
+  // Headers
+  html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^## (.+)$/gm,  '<h2>$1</h2>');
+  html = html.replace(/^# (.+)$/gm,   '<h1>$1</h1>');
+
+  // Bold / italic
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\*(.+?)\*/g,     '<em>$1</em>');
+
+  // Lists
+  html = html.replace(/^\s*[-*] (.+)$/gm, '<li>$1</li>');
+  html = html.replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>');
+  html = html.replace(/^\d+\. (.+)$/gm,  '<li>$1</li>');
+
+  // Line breaks
+  html = html.replace(/\n\n/g, '</p><p>');
+  html = html.replace(/\n/g, '<br>');
+  html = `<p>${html}</p>`;
+
+  return html;
+}
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+
+/* ── Bootstrap ───────────────────────────────────────────────────────────── */
+connectWS();
+</script>
+</body>
+</html>
